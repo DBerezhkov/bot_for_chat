@@ -7,6 +7,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 from bot import config, db
 from bot.locks import per_player
+from bot.game.boss import BOSSES, is_open
 from bot.game.classes import CHANGE_COOLDOWN_DAYS, CHANGE_COST, CLASSES, stats_for
 from bot.game.progression import exp_to_next, win_chance
 from bot.game.world import LOCATIONS
@@ -60,6 +61,19 @@ def _collection(found: dict[str, int], visited: set[str]) -> list[str]:
     return lines
 
 
+def _trophies(found: dict[str, int]) -> list[str]:
+    """Трофеи боссов: только те, что уже есть, — без «???»."""
+    mine = [b.trophy for b in BOSSES if found.get(b.trophy.key)]
+    if not mine:
+        return []
+    lines = ["", "🏆 <b>Трофеи боссов</b>"]
+    for trophy in mine:
+        count = found[trophy.key]
+        mark = " (предел)" if count >= trophy.limit else ""
+        lines.append(f"  ✔ {trophy.name} ×{count}{mark}")
+    return lines
+
+
 @router.message(Command("profile"))
 @router.message(F.text.lower() == "профиль")
 async def profile(message: Message) -> None:
@@ -88,9 +102,17 @@ async def profile(message: Message) -> None:
     ]
     if player.energy < config.MAX_ENERGY:
         lines.append(f"Восстановление через {db.next_reset()}")
+    if not is_open(datetime.now(config.TZ)):
+        lines.append("👹 Боссы появятся сегодня в 12:00")
+    elif await db.boss_attack_used_today(player.tg_id):
+        lines.append("👹 Босс: атака сегодня была")
+    else:
+        lines.append("👹 Босс: атака доступна — /boss")
 
     lines += _floor_odds(player.level, player.cls)
-    lines += _collection(await db.get_findings(player.tg_id), await db.visits(player.tg_id))
+    found = await db.get_findings(player.tg_id)
+    lines += _collection(found, await db.visits(player.tg_id))
+    lines += _trophies(found)
     await message.answer("\n".join(lines))
 
 
@@ -137,8 +159,8 @@ async def pick_class(callback: CallbackQuery) -> None:
     if player.cls == key:
         await callback.answer(f"Ты и так {CLASSES[key].title.lower()}.", show_alert=True)
         return
-    if await db.load_run(player.tg_id):
-        await callback.answer("Посреди похода ремесло не меняют. Сначала выберись.",
+    if await db.load_run(player.tg_id) or await db.load_boss_run(player.tg_id):
+        await callback.answer("Посреди боя ремесло не меняют. Сначала закончи.",
                               show_alert=True)
         return
 
@@ -191,7 +213,14 @@ GUIDE = (
     "<b>4. Дуэль:</b> ответь на сообщение соклановца командой /duel\n"
     "5 раундов, ходы втайне, победа по доле оставшегося здоровья. "
     "Навык — один раз за дуэль. Опыт за первые 5 дуэлей в сутки.\n\n"
-    "<b>5. Персонаж:</b> /profile — уровень, характеристики, куда идти "
+    "<b>5. Боссы недели:</b> /boss или слово «босс»\n"
+    "Три босса на весь клан, общий запас здоровья на неделю: появляются в "
+    "понедельник в 12:00, уходят в воскресенье в полночь. Одна атака в день на всех "
+    "боссов, походы не тратит. Бой как в подземелье, но до последнего: босс звереет "
+    "с каждым раундом. Добили до воскресенья — сундук по доле твоего урона: "
+    "🟫 от 1%, ⬜ от 15%, 🟨 от 35% здоровья босса. После убийства бить можно "
+    "дальше, урон идёт в зачёт. Не добили — наград нет.\n\n"
+    "<b>6. Персонаж:</b> /profile — уровень, характеристики, куда идти "
     "и шансы на каждом этаже, найденные сокровища.\n\n"
     "Сейчас бета: баланс будем подкручивать по вашим походам. "
     "Странности и жалобы — Диме."

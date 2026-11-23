@@ -96,6 +96,42 @@ CREATE TABLE IF NOT EXISTS visits (
     PRIMARY KEY (tg_id, location)
 );
 
+-- Боссы недели. Каждая атака — строка: из них считаются и остаток запаса
+-- босса, и доля урона каждого для сундука.
+CREATE TABLE IF NOT EXISTS boss_hits (
+    id     INTEGER PRIMARY KEY,
+    week   TEXT NOT NULL,
+    boss   TEXT NOT NULL,
+    tg_id  INTEGER NOT NULL,
+    day    TEXT NOT NULL,
+    damage INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS boss_hits_week ON boss_hits (week, boss);
+
+-- Кто и когда добил босса. Строка есть — награды за неделю будут.
+CREATE TABLE IF NOT EXISTS boss_kills (
+    week      TEXT NOT NULL,
+    boss      TEXT NOT NULL,
+    tg_id     INTEGER NOT NULL,
+    killed_at TEXT NOT NULL,
+    PRIMARY KEY (week, boss)
+);
+
+-- Кому за какую неделю и какого босса сундук уже выдан. Ставится перед
+-- выдачей: перезапуск посреди раздачи не выдаст сундук дважды.
+CREATE TABLE IF NOT EXISTS boss_rewards (
+    week  TEXT NOT NULL,
+    boss  TEXT NOT NULL,
+    tg_id INTEGER NOT NULL,
+    PRIMARY KEY (week, boss, tg_id)
+);
+
+-- Незаконченная атака на босса, как runs у похода.
+CREATE TABLE IF NOT EXISTS boss_runs (
+    tg_id INTEGER PRIMARY KEY,
+    state TEXT NOT NULL
+);
+
 -- Разовые действия над базой, чтобы не повторить их при каждом запуске.
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
@@ -109,6 +145,7 @@ COLUMNS = {
     "players": {
         "cls": "TEXT",
         "cls_changed": "TEXT",
+        "boss_day": "TEXT",  # день последней атаки на босса
     },
 }
 
@@ -127,6 +164,7 @@ class Player:
     energy_date: str
     cls: str | None = None
     cls_changed: str | None = None
+    boss_day: str | None = None
 
 
 async def init() -> None:
@@ -205,7 +243,7 @@ async def get_player(tg_id: int) -> Player | None:
             hp_max=row["hp_max"], atk=row["atk"], defense=row["defense"],
             level=row["level"], exp=row["exp"],
             energy=row["energy"], energy_date=row["energy_date"],
-            cls=row["cls"], cls_changed=row["cls_changed"],
+            cls=row["cls"], cls_changed=row["cls_changed"], boss_day=row["boss_day"],
         )
 
 
@@ -252,7 +290,7 @@ async def all_players() -> list[Player]:
                 hp_max=r["hp_max"], atk=r["atk"], defense=r["defense"],
                 level=r["level"], exp=r["exp"],
                 energy=r["energy"], energy_date=r["energy_date"],
-                cls=r["cls"], cls_changed=r["cls_changed"],
+                cls=r["cls"], cls_changed=r["cls_changed"], boss_day=r["boss_day"],
             )
             for r in rows
         ]
@@ -347,6 +385,180 @@ async def load_run(tg_id: int) -> str | None:
 async def drop_run(tg_id: int) -> None:
     async with aiosqlite.connect(config.DB_PATH) as db:
         await db.execute("DELETE FROM runs WHERE tg_id = ?", (tg_id,))
+        await db.commit()
+
+
+# --- Боссы недели ----------------------------------------------------------
+
+
+async def spend_boss_attack(tg_id: int) -> bool:
+    """Списывает сегодняшнюю атаку на босса. False — уже была."""
+    today = _today()
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        cursor = await db.execute(
+            "UPDATE players SET boss_day = ? "
+            "WHERE tg_id = ? AND (boss_day IS NULL OR boss_day != ?)",
+            (today, tg_id, today),
+        )
+        await db.commit()
+        return cursor.rowcount > 0
+
+
+async def boss_attack_used_today(tg_id: int) -> bool:
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        row = await (await db.execute(
+            "SELECT boss_day FROM players WHERE tg_id = ?", (tg_id,))).fetchone()
+        return bool(row) and row[0] == _today()
+
+
+async def record_boss_hit(week: str, boss: str, tg_id: int, damage: int,
+                          boss_hp: int) -> bool | None:
+    """Записывает урон атаки. True — именно эта атака добила босса.
+    None — неделя уже закрыта (атаку начали до полуночи на понедельник,
+    а кончили после итогов): урон не пишется."""
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        # Одна транзакция на «сколько было» и запись: две атаки, кончившиеся
+        # одновременно, не должны обе посчитать себя добившими. В ней же —
+        # проверка закрытия недели, чтобы не проскочить между ней и итогом.
+        await db.execute("BEGIN IMMEDIATE")
+        closed = await (await db.execute(
+            "SELECT 1 FROM meta WHERE key = ?", (_boss_closed_key(week),))).fetchone()
+        if closed:
+            await db.rollback()
+            return None
+        row = await (await db.execute(
+            "SELECT COALESCE(SUM(damage), 0) FROM boss_hits WHERE week = ? AND boss = ?",
+            (week, boss),
+        )).fetchone()
+        before = row[0]
+        await db.execute(
+            "INSERT INTO boss_hits (week, boss, tg_id, day, damage) VALUES (?, ?, ?, ?, ?)",
+            (week, boss, tg_id, _today(), damage),
+        )
+        killed = before < boss_hp <= before + damage
+        if killed:
+            await db.execute(
+                "INSERT OR IGNORE INTO boss_kills VALUES (?, ?, ?, ?)",
+                (week, boss, tg_id, datetime.now(config.TZ).isoformat()),
+            )
+        await db.commit()
+        return killed
+
+
+async def boss_damage(week: str) -> dict[str, int]:
+    """Сколько всего снято с каждого босса за неделю."""
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        rows = await (await db.execute(
+            "SELECT boss, SUM(damage) FROM boss_hits WHERE week = ? GROUP BY boss",
+            (week,),
+        )).fetchall()
+        return {boss: total for boss, total in rows}
+
+
+async def boss_damage_of(week: str, tg_id: int) -> dict[str, int]:
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        rows = await (await db.execute(
+            "SELECT boss, SUM(damage) FROM boss_hits WHERE week = ? AND tg_id = ? "
+            "GROUP BY boss",
+            (week, tg_id),
+        )).fetchall()
+        return {boss: total for boss, total in rows}
+
+
+async def boss_damage_table(week: str, boss: str) -> list[tuple[int, int]]:
+    """(игрок, урон) по боссу за неделю, по убыванию урона."""
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        rows = await (await db.execute(
+            "SELECT tg_id, SUM(damage) AS total FROM boss_hits "
+            "WHERE week = ? AND boss = ? GROUP BY tg_id ORDER BY total DESC",
+            (week, boss),
+        )).fetchall()
+        return [(tg_id, total) for tg_id, total in rows]
+
+
+async def boss_kills(week: str) -> dict[str, int]:
+    """Убитые за неделю боссы: ключ босса → кто добил."""
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        rows = await (await db.execute(
+            "SELECT boss, tg_id FROM boss_kills WHERE week = ?", (week,))).fetchall()
+        return {boss: tg_id for boss, tg_id in rows}
+
+
+def _boss_closed_key(week: str) -> str:
+    return f"boss_closed:{week}"
+
+
+def _boss_paid_key(week: str) -> str:
+    return f"boss_week:{week}"
+
+
+async def _mark(key: str) -> bool:
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        cursor = await db.execute("INSERT OR IGNORE INTO meta VALUES (?, ?)",
+                                  (key, datetime.now(config.TZ).isoformat()))
+        await db.commit()
+        return cursor.rowcount > 0
+
+
+async def close_boss_week(week: str) -> None:
+    """Больше никакого урона в эту неделю: с этого момента считаем итог."""
+    await _mark(_boss_closed_key(week))
+
+
+async def boss_week_closed(week: str) -> bool:
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        row = await (await db.execute(
+            "SELECT 1 FROM meta WHERE key = ?", (_boss_closed_key(week),))).fetchone()
+        return row is not None
+
+
+async def claim_boss_reward(week: str, boss: str, tg_id: int) -> bool:
+    """Отмечает сундук игрока выданным. False — уже выдавали."""
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        cursor = await db.execute("INSERT OR IGNORE INTO boss_rewards VALUES (?, ?, ?)",
+                                  (week, boss, tg_id))
+        await db.commit()
+        return cursor.rowcount > 0
+
+
+async def claim_boss_week(week: str) -> bool:
+    """Помечает итог недели подведённым. False — его уже подвели: итог
+    публикуется один раз, даже если раздача запустилась дважды."""
+    return await _mark(_boss_paid_key(week))
+
+
+async def unclaimed_boss_weeks(before: str) -> list[str]:
+    """Прошедшие недели с атаками, итог которых ещё не подведён — например,
+    бот лежал в воскресенье в полночь."""
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        rows = await (await db.execute(
+            "SELECT DISTINCT week FROM boss_hits WHERE week < ? "
+            "AND 'boss_week:' || week NOT IN (SELECT key FROM meta) ORDER BY week",
+            (before,),
+        )).fetchall()
+        return [r[0] for r in rows]
+
+
+async def save_boss_run(tg_id: int, state: str) -> None:
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        await db.execute(
+            "INSERT INTO boss_runs (tg_id, state) VALUES (?, ?) "
+            "ON CONFLICT(tg_id) DO UPDATE SET state = excluded.state",
+            (tg_id, state),
+        )
+        await db.commit()
+
+
+async def load_boss_run(tg_id: int) -> str | None:
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        row = await (await db.execute(
+            "SELECT state FROM boss_runs WHERE tg_id = ?", (tg_id,))).fetchone()
+        return row[0] if row else None
+
+
+async def drop_boss_run(tg_id: int) -> None:
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        await db.execute("DELETE FROM boss_runs WHERE tg_id = ?", (tg_id,))
         await db.commit()
 
 

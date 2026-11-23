@@ -13,6 +13,8 @@ from apscheduler.triggers.date import DateTrigger
 from bot import config, db
 from bot.content.loader import load
 from bot.content.reminders import REMINDERS
+from bot.game import boss as boss_game
+from bot.handlers import boss as boss_handlers
 
 log = logging.getLogger(__name__)
 
@@ -140,8 +142,33 @@ async def _plan_jokes(bot: Bot, scheduler: AsyncIOScheduler) -> None:
         log.info("Шутка запланирована на %s", at.strftime("%H:%M"))
 
 
+async def _announce_bosses(bot: Bot) -> None:
+    await bot.send_message(config.CLAN_CHAT_ID, boss_handlers.spawn_text())
+
+
+async def _finish_boss_weeks(bot: Bot) -> None:
+    current = boss_game.week_of(datetime.now(config.TZ))
+    for week in await db.unclaimed_boss_weeks(before=current):
+        try:
+            await boss_handlers.finish_week(bot, week)
+        except Exception:
+            # Не роняем запуск бота: недоделанная раздача продолжится
+            # со следующего старта или в следующую полночь на понедельник.
+            log.exception("Итог боссов за %s не подведён", week)
+
+
 async def setup(bot: Bot) -> AsyncIOScheduler:
     scheduler = AsyncIOScheduler(timezone=config.TZ)
+
+    # Итог прошлой недели боссов — сразу после полуночи на понедельник. При
+    # старте — итоги, пропущенные, пока бот лежал. Награды выдаются и без
+    # клан-чата, поэтому это до проверки CLAN_CHAT_ID.
+    scheduler.add_job(
+        _finish_boss_weeks, CronTrigger(day_of_week="mon", hour=0, minute=0, second=30,
+                                        timezone=config.TZ),
+        args=[bot], id="boss_finish",
+    )
+    await _finish_boss_weeks(bot)
 
     if config.CLAN_CHAT_ID is None:
         log.warning("CLAN_CHAT_ID не задан — напоминалки и шутки отключены. "
@@ -168,6 +195,12 @@ async def setup(bot: Bot) -> AsyncIOScheduler:
 
     if not config.REMINDERS_ENABLED:
         log.warning("Напоминалки выключены (REMINDERS_ENABLED=false). Шутки работают.")
+
+    # Боссы недели появляются в понедельник в 12:00.
+    scheduler.add_job(
+        _announce_bosses, CronTrigger(day_of_week="mon", hour=12, minute=0, timezone=config.TZ),
+        args=[bot], id="boss_spawn",
+    )
 
     scheduler.add_job(
         _plan_jokes, CronTrigger(hour=0, minute=1, timezone=config.TZ),

@@ -8,7 +8,8 @@ from aiogram.types import BotCommand
 
 from bot import config, db
 from bot.handlers import (
-    ai_chat, coins, common, crocodile, dice, duel, fun, quiz, raid, roulette, rpg, wordle,
+    ai_chat, boss, coins, common, crocodile, dice, duel, fun, quiz, raid, roulette, rpg,
+    wordle,
 )
 from bot.handlers import profanity
 from bot.middlewares import RegisterPlayer
@@ -17,6 +18,7 @@ from bot.services import scheduler
 COMMANDS = [
     BotCommand(command="class", description="RPG: выбрать класс"),
     BotCommand(command="raid", description="RPG: поход в подземелье"),
+    BotCommand(command="boss", description="RPG: боссы недели"),
     BotCommand(command="profile", description="RPG: мой персонаж"),
     BotCommand(command="duel", description="RPG: дуэль (ответом на сообщение)"),
     BotCommand(command="rpg", description="RPG: как играть"),
@@ -61,7 +63,7 @@ async def main() -> None:
     # Крокодил последним: он ловит обычные сообщения с догадками.
     dp.include_routers(common.router, coins.router, fun.router, dice.router,
                        roulette.router, quiz.router, wordle.router,
-                       rpg.router, raid.router, duel.router)
+                       rpg.router, raid.router, boss.router, duel.router)
     # Собеседник — до крокодила: обращение к боту не должно уйти в догадки.
     if config.GEMINI_API_KEY:
         dp.message.outer_middleware(ai_chat.ChatLog())
