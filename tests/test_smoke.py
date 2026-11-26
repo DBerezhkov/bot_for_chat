@@ -330,6 +330,16 @@ async def test_joke_never_tags_no_mention_user(clean_db, monkeypatch):
     assert "@" not in text and "tg://" not in text
 
 
+async def test_joke_never_tags_no_mention_user_after_nick_change(clean_db, monkeypatch):
+    await db.upsert_player(1097783764, "Андрей", None)
+    monkeypatch.setattr(config, "JOKE_MENTION_CHANCE", 1.0)
+
+    bot = FakeBot()
+    await scheduler._send_joke(bot)
+
+    assert "Андрей" in bot.sent[0][1] and "tg://" not in bot.sent[0][1]
+
+
 async def test_restart_does_not_repeat_jokes(clean_db, monkeypatch):
     """Дневная норма шуток уже отправлена — перезапуск не должен слать их заново."""
     monkeypatch.setattr(config, "JOKES_PER_DAY", (2, 3))

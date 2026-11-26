@@ -44,12 +44,10 @@ JOKE_HOURS = (int(os.getenv("JOKE_HOUR_FROM", "12")), int(os.getenv("JOKE_HOUR_T
 JOKE_MENTION_CHANCE = float(os.getenv("JOKE_MENTION_CHANCE", "0.3"))
 
 # Кого бот не тегает никогда: ни в шутках, ни в итогах игр, ни в ответах ИИ.
-# Вместо тега пишется просто имя. Ники через запятую, регистр не важен.
-NO_MENTION_USERNAMES = {
-    u.strip().lstrip("@").lower()
-    for u in os.getenv("NO_MENTION_USERNAMES", "A_N_D_Y_555").split(",")
-    if u.strip()
-}
+# Всё остальное для них как у всех — просто вместо тега пишется имя.
+# ID держит исключение, даже если человек сменит ник.
+NO_MENTION_IDS = {1097783764}
+NO_MENTION_USERNAMES = {"a_n_d_y_555"}
 
 # Стартовые характеристики персонажа. Числа намеренно маленькие: в бою
 # «камень-ножницы-бумага» статы двигают только пороги «сколько раундов надо

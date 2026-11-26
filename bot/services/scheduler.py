@@ -81,7 +81,8 @@ async def pin_for(bot: Bot, scheduler: AsyncIOScheduler, text: str,
 
 
 def _mention(player: db.Player) -> str:
-    if player.username and player.username.lower() in config.NO_MENTION_USERNAMES:
+    if (player.tg_id in config.NO_MENTION_IDS
+            or (player.username or "").lower() in config.NO_MENTION_USERNAMES):
         return html.escape(player.name)
     if player.username:
         return f"@{player.username}"
