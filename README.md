@@ -62,6 +62,7 @@ cp .env.example .env      # вписать BOT_TOKEN и CLAN_CHAT_ID
 | `JOKE_HOUR_FROM` | `12` | Начало окна для шуток |
 | `JOKE_HOUR_TO` | `22` | Конец окна |
 | `JOKE_MENTION_CHANCE` | `0.3` | Доля шуток с тегом участника |
+| `NO_MENTION_USERNAMES` | `A_N_D_Y_555` | Ники через запятую, которых бот никогда не тегает (пишет просто имя) |
 
 ---
 

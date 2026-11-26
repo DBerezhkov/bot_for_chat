@@ -187,5 +187,9 @@ async def chat(message: Message, bot: Bot) -> None:
         return
 
     answer = answer[:MAX_REPLY]
+    # ИИ мог сам написать @ник из списка «не тегать» — снимаем «@», остаётся ник.
+    answer = re.sub(r"@(\w+)", lambda m: m.group(1)
+                    if m.group(1).lower() in config.NO_MENTION_USERNAMES else m.group(0),
+                    answer)
     remember(message.chat.id, "Интендант", answer)
     await message.reply(html.escape(answer))
