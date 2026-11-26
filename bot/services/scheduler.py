@@ -37,13 +37,8 @@ async def _send_reminder(bot: Bot, scheduler: AsyncIOScheduler, job_id: str) -> 
         await pin_for(bot, scheduler, text, timedelta(minutes=reminder.pin_minutes))
         return
 
-    await bot.send_message(config.CLAN_CHAT_ID, text + "\n\n" + await _mention_all())
-
-
-async def _mention_all() -> str:
-    # В Telegram нет @all: «тегнуть всех» — значит упомянуть каждого, кого
-    # бот видел в чате.
-    return " ".join(_mention(p) for p in await db.all_players())
+    # Напоминания за сутки и за 2 часа — без тегов, просто сообщением.
+    await bot.send_message(config.CLAN_CHAT_ID, text)
 
 
 async def _unpin(bot: Bot, chat_id: int, message_id: int) -> None:
@@ -69,7 +64,7 @@ async def pin_for(bot: Bot, scheduler: AsyncIOScheduler, text: str,
     """Пишет в клан-чат, закрепляет с уведомлением всем и через ttl открепляет.
 
     Без права «Закреплять сообщения» закреп не выйдет — сообщение остаётся
-    обычным, без тегов: тегать всех в последнем напоминании не просили.
+    обычным: напоминания никого не тегают.
     """
     chat_id = config.CLAN_CHAT_ID
     message = await bot.send_message(chat_id, text)

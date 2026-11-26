@@ -235,16 +235,18 @@ async def test_reminder_capitalizes_when_after_sentence_end(clean_db, monkeypatc
     assert bot.sent[0][1].startswith(f"Лентяи! {reminder.when.capitalize()} Гидра")
 
 
-async def test_reminder_tags_everyone(clean_db):
+@pytest.mark.parametrize("reminder", [r for r in REMINDERS if not r.pin_minutes],
+                         ids=lambda r: r.job_id)
+async def test_reminder_does_not_tag_anyone(clean_db, reminder):
     await db.upsert_player(1, "Дмитрий", "dmitry")
     await db.upsert_player(2, "Без ника", None)
 
     bot = FakeBot()
-    await scheduler._send_reminder(bot, AsyncIOScheduler(), REMINDERS[0].job_id)
+    await scheduler._send_reminder(bot, AsyncIOScheduler(), reminder.job_id)
 
-    _, text = bot.sent[0]
-    assert "@dmitry" in text
-    assert '<a href="tg://user?id=2">Без ника</a>' in text
+    [(_, text)] = bot.sent
+    assert "@dmitry" not in text and "tg://user" not in text
+    assert bot.pinned == []
 
 
 def test_only_last_reminders_are_pinned():
