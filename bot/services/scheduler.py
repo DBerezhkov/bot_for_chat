@@ -161,12 +161,13 @@ async def setup(bot: Bot) -> AsyncIOScheduler:
     # Итог прошлой недели боссов — сразу после полуночи на понедельник. При
     # старте — итоги, пропущенные, пока бот лежал. Награды выдаются и без
     # клан-чата, поэтому это до проверки CLAN_CHAT_ID.
-    scheduler.add_job(
-        _finish_boss_weeks, CronTrigger(day_of_week="mon", hour=0, minute=0, second=30,
-                                        timezone=config.TZ),
-        args=[bot], id="boss_finish",
-    )
-    await _finish_boss_weeks(bot)
+    if config.RPG_ENABLED:
+        scheduler.add_job(
+            _finish_boss_weeks, CronTrigger(day_of_week="mon", hour=0, minute=0, second=30,
+                                            timezone=config.TZ),
+            args=[bot], id="boss_finish",
+        )
+        await _finish_boss_weeks(bot)
 
     if config.CLAN_CHAT_ID is None:
         log.warning("CLAN_CHAT_ID не задан — напоминалки и шутки отключены. "
@@ -195,10 +196,12 @@ async def setup(bot: Bot) -> AsyncIOScheduler:
         log.warning("Напоминалки выключены (REMINDERS_ENABLED=false). Шутки работают.")
 
     # Боссы недели появляются в понедельник в 12:00.
-    scheduler.add_job(
-        _announce_bosses, CronTrigger(day_of_week="mon", hour=12, minute=0, timezone=config.TZ),
-        args=[bot], id="boss_spawn",
-    )
+    if config.RPG_ENABLED:
+        scheduler.add_job(
+            _announce_bosses, CronTrigger(day_of_week="mon", hour=12, minute=0,
+                                          timezone=config.TZ),
+            args=[bot], id="boss_spawn",
+        )
 
     scheduler.add_job(
         _plan_jokes, CronTrigger(hour=0, minute=1, timezone=config.TZ),

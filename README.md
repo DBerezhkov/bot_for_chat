@@ -57,6 +57,7 @@ cp .env.example .env      # вписать BOT_TOKEN и CLAN_CHAT_ID
 | `TZ` | `Europe/Moscow` | Часовой пояс расписания |
 | `DB_PATH` | `data/bot.db` | Файл базы |
 | `REMINDERS_ENABLED` | `true` | Напоминалки про Гидру и Химеру |
+| `RPG_ENABLED` | `false` | RPG: классы, подземелья, боссы недели, дуэли |
 | `JOKES_PER_DAY_MIN` | `2` | Нижняя граница дневной нормы шуток |
 | `JOKES_PER_DAY_MAX` | `3` | Верхняя граница — число выбирается случайно |
 | `JOKE_HOUR_FROM` | `12` | Начало окна для шуток |

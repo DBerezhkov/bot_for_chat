@@ -185,6 +185,16 @@ async def test_reminders_can_be_switched_off(clean_db, monkeypatch):
         sched.shutdown(wait=False)
 
 
+async def test_rpg_off_schedules_no_bosses(clean_db, monkeypatch):
+    monkeypatch.setattr(config, "RPG_ENABLED", False)
+    sched = await scheduler.setup(FakeBot())
+    try:
+        assert sched.get_job("boss_spawn") is None
+        assert sched.get_job("boss_finish") is None
+    finally:
+        sched.shutdown(wait=False)
+
+
 async def test_reminders_are_scheduled(clean_db, monkeypatch):
     monkeypatch.setattr(config, "REMINDERS_ENABLED", True)
     bot = FakeBot()

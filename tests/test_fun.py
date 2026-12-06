@@ -156,11 +156,12 @@ async def test_hero_announces_once(clean_db, monkeypatch):
     assert len(again.sent) == 1 and "уже выбран" in again.sent[0]
 
 
-def test_main_wires_fun_and_rpg_routers():
-    from bot import main
+def test_main_wires_fun_routers_rpg_off():
+    from bot import config, main
     commands = {c.command for c in main.COMMANDS}
     assert "pair" not in commands, "пара дня выключена"
-    assert {"rpg", "class", "raid", "profile", "duel"} <= commands, "RPG включена"
+    assert not config.RPG_ENABLED, "RPG пока выключена"
+    assert not {"rpg", "class", "raid", "boss", "profile", "duel"} & commands
     assert {"hero", "quiz", "roulette", "roll", "slots", "top",
             "croc", "wordle", "w", "daily", "balance", "give", "rich"} <= commands
 
@@ -192,6 +193,7 @@ async def test_commands_alias_shows_help():
     for cmd in ("/hero", "/croc", "/wordle", "/quiz", "/roulette", "/roll", "/slots",
                 "/daily", "/give", "/top", "/commands"):
         assert cmd in msg.sent[0], cmd
+    assert "/raid" not in msg.sent[0] and "/boss" not in msg.sent[0], "RPG выключена"
     from bot import main
     assert "commands" in {c.command for c in main.COMMANDS}
 

@@ -7,7 +7,7 @@ from aiogram.types import (
     CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message,
 )
 
-from bot import db
+from bot import config, db
 
 router = Router(name="common")
 
@@ -27,11 +27,14 @@ HELP = (
     "/roulette — 🔫 русская рулетка на 2–6 человек\n"
     "/roll — 🎲 кости: ответом на сообщение — вызов ему, без ответа — любому\n"
     "/slots — 🎰 слоты (или просто кинь 🎰 в чат)\n\n"
-    "<b>RPG:</b>\n"
-    "/rpg — ⚔️ как играть · /class — выбрать класс\n"
-    "/raid — поход в подземелье · /profile — мой персонаж\n"
-    "/boss — 👹 боссы недели · /duel — дуэль (ответом на сообщение)\n\n"
-    "<b>Монеты:</b>\n"
+    + (
+        "<b>RPG:</b>\n"
+        "/rpg — ⚔️ как играть · /class — выбрать класс\n"
+        "/raid — поход в подземелье · /profile — мой персонаж\n"
+        "/boss — 👹 боссы недели · /duel — дуэль (ответом на сообщение)\n\n"
+        if config.RPG_ENABLED else ""
+    )
+    + "<b>Монеты:</b>\n"
     "/daily — 🪙 ежедневные 50 монет · /balance — сколько есть\n"
     "/slots 20, /roll 50 — играть на монеты\n"
     "/give 50 — перевести (ответом на сообщение) · /rich — богачи\n\n"

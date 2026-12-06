@@ -15,13 +15,16 @@ from bot.handlers import profanity
 from bot.middlewares import RegisterPlayer
 from bot.services import scheduler
 
-COMMANDS = [
+RPG_COMMANDS = [
     BotCommand(command="class", description="RPG: выбрать класс"),
     BotCommand(command="raid", description="RPG: поход в подземелье"),
     BotCommand(command="boss", description="RPG: боссы недели"),
     BotCommand(command="profile", description="RPG: мой персонаж"),
     BotCommand(command="duel", description="RPG: дуэль (ответом на сообщение)"),
     BotCommand(command="rpg", description="RPG: как играть"),
+]
+
+COMMANDS = (RPG_COMMANDS if config.RPG_ENABLED else []) + [
     BotCommand(command="hero", description="Герой дня"),
     BotCommand(command="clown", description="Клоун дня"),
     BotCommand(command="who", description="Кто сегодня… (напиши вопрос после команды)"),
@@ -62,8 +65,11 @@ async def main() -> None:
     dp.message.outer_middleware(profanity.MatGuard())
     # Крокодил последним: он ловит обычные сообщения с догадками.
     dp.include_routers(common.router, coins.router, fun.router, dice.router,
-                       roulette.router, quiz.router, wordle.router,
-                       rpg.router, raid.router, boss.router, duel.router)
+                       roulette.router, quiz.router, wordle.router)
+    if config.RPG_ENABLED:
+        dp.include_routers(rpg.router, raid.router, boss.router, duel.router)
+    else:
+        logging.warning("RPG выключена (RPG_ENABLED=false).")
     # Собеседник — до крокодила: обращение к боту не должно уйти в догадки.
     if config.GEMINI_API_KEY:
         dp.message.outer_middleware(ai_chat.ChatLog())
