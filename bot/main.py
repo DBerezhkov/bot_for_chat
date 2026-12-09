@@ -9,7 +9,7 @@ from aiogram.types import BotCommand
 from bot import config, db
 from bot.handlers import (
     ai_chat, boss, coins, common, crocodile, dice, duel, fun, quiz, raid, roulette, rpg,
-    wordle,
+    welcome, wordle,
 )
 from bot.handlers import profanity
 from bot.middlewares import RegisterPlayer
@@ -64,7 +64,7 @@ async def main() -> None:
     # Цензор: одёргивает за мат и пропускает сообщение дальше.
     dp.message.outer_middleware(profanity.MatGuard())
     # Крокодил последним: он ловит обычные сообщения с догадками.
-    dp.include_routers(common.router, coins.router, fun.router, dice.router,
+    dp.include_routers(common.router, welcome.router, coins.router, fun.router, dice.router,
                        roulette.router, quiz.router, wordle.router)
     if config.RPG_ENABLED:
         dp.include_routers(rpg.router, raid.router, boss.router, duel.router)
