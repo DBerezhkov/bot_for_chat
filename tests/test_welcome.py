@@ -42,7 +42,7 @@ async def test_newcomer_tagged_and_gets_rules(monkeypatch):
     text = msg.answers[0]
     assert '<a href="tg://user?id=42">Вася &lt;3&gt;</a>' in text
     assert "{mention}" not in text
-    for must in ("[SR]", "Гидр", "Химер", "красным меткам", "реванш", "Николь, лидер клана"):
+    for must in ("[SR]", "<code>ˢʳ</code>", "Гидр", "Химер", "красным меткам", "реванш", "Николь, лидер клана"):
         assert must in text
 
 
@@ -75,7 +75,7 @@ def test_welcome_html_is_valid_and_has_no_dashes():
     assert not re.search(r"[\u2013\u2014]", text)
     assert len(text) < 4096, "не влезет в одно сообщение Telegram"
 
-    allowed = {"b", "i", "a"}
+    allowed = {"b", "i", "a", "code"}
     stack = []
 
     class Check(HTMLParser):
@@ -89,4 +89,4 @@ def test_welcome_html_is_valid_and_has_no_dashes():
     Check().feed(text)
     assert stack == []
     # Голые < и > Telegram в HTML-режиме не примет.
-    assert not re.search(r"<(?!/?(b|i|a)[ >])", text)
+    assert not re.search(r"<(?!/?(b|i|a|code)[ >])", text)
