@@ -42,7 +42,7 @@ async def test_newcomer_tagged_and_gets_rules(monkeypatch):
     text = msg.answers[0]
     assert '<a href="tg://user?id=42">Вася &lt;3&gt;</a>' in text
     assert "{mention}" not in text
-    for must in ("[SR]", "<code>ˢʳ</code>", "Гидр", "Химер", "красным меткам", "реванш", "Николь, глава клана"):
+    for must in ("[SR]", "<code>ˢʳ</code>", "Гидр", "Химер", "красным меткам", "реванш", "Николь, глава клана", "@dbrhzkv", "180+", "300+"):
         assert must in text
 
 
