@@ -38,12 +38,18 @@ REMINDERS_ENABLED = _flag("REMINDERS_ENABLED")
 RPG_ENABLED = _flag("RPG_ENABLED", "false")
 
 # Сколько раз в день бот шутит (число выбирается случайно в этих границах)
-# и в каком окне (часы по TZ).
+# и в каком окне (по TZ: «12» или «21:30»). Окно кончается до «доброй ночи»
+# в 22:00, чтобы шутка не прилетала за минуту до неё.
 JOKES_PER_DAY = (
     int(os.getenv("JOKES_PER_DAY_MIN", "2")),
     int(os.getenv("JOKES_PER_DAY_MAX", "3")),
 )
-JOKE_HOURS = (int(os.getenv("JOKE_HOUR_FROM", "12")), int(os.getenv("JOKE_HOUR_TO", "22")))
+def _hours(name: str, default: str) -> float:
+    hour, _, minute = os.getenv(name, default).strip().partition(":")
+    return int(hour) + int(minute or 0) / 60
+
+
+JOKE_HOURS = (_hours("JOKE_HOUR_FROM", "12"), _hours("JOKE_HOUR_TO", "21:30"))
 
 # Доброе утро и доброй ночи всем, каждый день (часы и минуты по TZ).
 # Имя набора фраз → время: bot/content/phrases/greetings/<имя>.txt.

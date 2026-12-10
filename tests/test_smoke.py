@@ -424,3 +424,24 @@ async def test_greeting_jobs_are_daily_at_9_and_22(clean_db, monkeypatch):
             assert (fields["hour"], fields["minute"], fields["day_of_week"]) == (hour, "0", "*")
     finally:
         sched.shutdown(wait=False)
+
+
+def test_joke_window_accepts_minutes(monkeypatch):
+    monkeypatch.setenv("JOKE_HOUR_TO", "21:30")
+    assert config._hours("JOKE_HOUR_TO", "22") == 21.5
+    monkeypatch.setenv("JOKE_HOUR_TO", "22")
+    assert config._hours("JOKE_HOUR_TO", "21:30") == 22
+
+
+async def test_jokes_end_before_good_night(clean_db, monkeypatch):
+    """Ни одна шутка не позже 21:30: потом идёт «доброй ночи»."""
+    monkeypatch.setattr(config, "JOKE_HOURS", (0, 21.5))
+    monkeypatch.setattr(config, "JOKES_PER_DAY", (3, 3))
+    sched = await scheduler.setup(FakeBot())
+    try:
+        for job in sched.get_jobs():
+            if job.id.startswith(scheduler.JOKE_JOB_PREFIX):
+                at = job.trigger.run_date
+                assert (at.hour, at.minute) <= (21, 30), at
+    finally:
+        sched.shutdown(wait=False)
