@@ -398,3 +398,29 @@ async def test_joke_works_on_empty_clan(clean_db, monkeypatch):
     await scheduler._send_joke(bot)
 
     assert "{mention}" not in bot.sent[0][1]
+
+
+async def test_greetings_go_in_order_and_wrap(clean_db):
+    """Фразы по очереди, без повторов, пока круг не пройден, потом сначала."""
+    phrases = load("phrases", "greetings", "morning.txt")
+    bot = FakeBot()
+    for _ in range(len(phrases) + 2):
+        await scheduler._send_greeting(bot, "morning")
+
+    sent = [text for _, text in bot.sent]
+    assert sent[:len(phrases)] == list(phrases)
+    assert sent[len(phrases):] == list(phrases[:2])
+    # Утренний круг не двигает вечерний.
+    assert await db.rotation_pos("night") == 0
+
+
+async def test_greeting_jobs_are_daily_at_9_and_22(clean_db, monkeypatch):
+    monkeypatch.setattr(config, "REMINDERS_ENABLED", False)  # приветствия не зависят
+    sched = await scheduler.setup(FakeBot())
+    try:
+        for kind, hour in (("morning", "9"), ("night", "22")):
+            trigger = sched.get_job(f"greeting_{kind}").trigger
+            fields = {f.name: str(f) for f in trigger.fields}
+            assert (fields["hour"], fields["minute"], fields["day_of_week"]) == (hour, "0", "*")
+    finally:
+        sched.shutdown(wait=False)

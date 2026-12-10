@@ -40,6 +40,8 @@ BANKS = {
     ("slots", "two_sevens.txt"): set(),
     ("slots", "pair.txt"): set(),
     ("slots", "miss.txt"): set(),
+    ("greetings", "morning.txt"): set(),
+    ("greetings", "night.txt"): set(),
 }
 
 
@@ -64,3 +66,8 @@ def test_intros_are_three_messages(kind):
 def test_quiz_has_400():
     from bot.handlers import quiz
     assert len(quiz.questions()) >= 400
+
+
+@pytest.mark.parametrize("kind", ["morning", "night"])
+def test_greetings_are_500(kind):
+    assert len(load("phrases", "greetings", f"{kind}.txt")) == 500

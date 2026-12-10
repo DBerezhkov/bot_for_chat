@@ -795,3 +795,18 @@ async def drop_pending_unpin(chat_id: int, message_id: int) -> None:
             (chat_id, message_id),
         )
         await db.commit()
+
+
+async def rotation_pos(key: str) -> int:
+    """Сколько фраз набора уже отправлено по кругу."""
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        row = await (await db.execute(
+            "SELECT value FROM meta WHERE key = ?", (f"rotation:{key}",))).fetchone()
+        return int(row[0]) if row else 0
+
+
+async def set_rotation_pos(key: str, pos: int) -> None:
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        await db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)",
+                         (f"rotation:{key}", str(pos)))
+        await db.commit()

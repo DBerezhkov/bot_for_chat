@@ -140,6 +140,18 @@ async def _plan_jokes(bot: Bot, scheduler: AsyncIOScheduler) -> None:
         log.info("Шутка запланирована на %s", at.strftime("%H:%M"))
 
 
+async def _send_greeting(bot: Bot, kind: str) -> None:
+    """Доброе утро или доброй ночи: фразы идут по очереди, по кругу.
+
+    Позиция хранится в базе, поэтому перезапуск не начинает круг заново.
+    Сдвигаем её только после отправки: упавшая отправка не съест фразу.
+    """
+    phrases = load("phrases", "greetings", f"{kind}.txt")
+    pos = await db.rotation_pos(kind)
+    await bot.send_message(config.CLAN_CHAT_ID, phrases[pos % len(phrases)])
+    await db.set_rotation_pos(kind, pos + 1)
+
+
 async def _announce_bosses(bot: Bot) -> None:
     await bot.send_message(config.CLAN_CHAT_ID, boss_handlers.spawn_text())
 
@@ -201,6 +213,13 @@ async def setup(bot: Bot) -> AsyncIOScheduler:
             _announce_bosses, CronTrigger(day_of_week="mon", hour=12, minute=0,
                                           timezone=config.TZ),
             args=[bot], id="boss_spawn",
+        )
+
+    # Без тегов и закрепов: просто сообщение всем, каждый день.
+    for kind, (hour, minute) in config.GREETINGS.items():
+        scheduler.add_job(
+            _send_greeting, CronTrigger(hour=hour, minute=minute, timezone=config.TZ),
+            args=[bot, kind], id=f"greeting_{kind}",
         )
 
     scheduler.add_job(

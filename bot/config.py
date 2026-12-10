@@ -45,6 +45,10 @@ JOKES_PER_DAY = (
 )
 JOKE_HOURS = (int(os.getenv("JOKE_HOUR_FROM", "12")), int(os.getenv("JOKE_HOUR_TO", "22")))
 
+# Доброе утро и доброй ночи всем, каждый день (часы и минуты по TZ).
+# Имя набора фраз → время: bot/content/phrases/greetings/<имя>.txt.
+GREETINGS = {"morning": (9, 0), "night": (22, 0)}
+
 # Вероятность, что шутка будет адресной — с тегом случайного участника.
 JOKE_MENTION_CHANCE = float(os.getenv("JOKE_MENTION_CHANCE", "0.3"))
 
