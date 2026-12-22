@@ -132,7 +132,15 @@ class FakeChat:
     id = -100
 
 
+class FakeBot:
+    async def get_chat_member(self, chat_id, user_id):
+        from types import SimpleNamespace
+        return SimpleNamespace(status="member")
+
+
 class FakeMessage:
+    bot = FakeBot()
+
     def __init__(self, uid=1):
         self.chat, self.from_user, self.sent = FakeChat(), FakeUser(uid), []
 

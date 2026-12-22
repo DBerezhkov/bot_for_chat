@@ -15,6 +15,7 @@ from bot.content.loader import load
 from bot.content.reminders import REMINDERS
 from bot.game import boss as boss_game
 from bot.handlers import boss as boss_handlers
+from bot.services import roster
 
 log = logging.getLogger(__name__)
 
@@ -90,12 +91,13 @@ def _mention(player: db.Player) -> str:
 
 
 async def _send_joke(bot: Bot) -> None:
-    players = await db.all_players()
-    personal = players and random.random() < config.JOKE_MENTION_CHANCE
+    player = None
+    if random.random() < config.JOKE_MENTION_CHANCE:
+        player = await roster.random_present(bot, config.CLAN_CHAT_ID)
 
-    if personal:
+    if player:
         text = random.choice(load("phrases", "jokes", "personal.txt")).format(
-            mention=_mention(random.choice(players))
+            mention=_mention(player)
         )
     else:
         text = random.choice(load("phrases", "jokes", "general.txt"))

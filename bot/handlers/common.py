@@ -8,6 +8,7 @@ from aiogram.types import (
 )
 
 from bot import config, db
+from bot.services import roster
 
 router = Router(name="common")
 
@@ -38,7 +39,8 @@ HELP = (
     "/daily — 🪙 ежедневные 50 монет · /balance — сколько есть\n"
     "/slots 20, /roll 50 — играть на монеты\n"
     "/give 50 — перевести (ответом на сообщение) · /rich — богачи\n\n"
-    "<b>Поболтать:</b> тегни меня, ответь на моё сообщение или начни с «Бот, …»\n\n"
+    "<b>Поболтать:</b> тегни меня, ответь на моё сообщение или начни с «Бот, …»\n"
+    "<b>Не тегать:</b> ответь на моё сообщение «исключить @ник»\n\n"
     "/top — 🏆 доска почёта\n"
     "/init — перепись отряда: кто нажал кнопку, тот участвует в розыгрышах\n"
     "/commands, /help — эта справка"
@@ -92,7 +94,7 @@ async def init_squad(message: Message) -> None:
             await db.upsert_player(admin.user.id, admin.user.full_name,
                                    admin.user.username)
 
-    names = [player.name for player in await db.all_players()]
+    names = [p.name for p in await roster.present_players(message.bot, message.chat.id)]
     await message.answer(await _roster(names), reply_markup=JOIN_BUTTON)
 
 
@@ -107,7 +109,7 @@ async def join_squad(callback: CallbackQuery) -> None:
     if known:
         return
 
-    names = [player.name for player in await db.all_players()]
+    names = [p.name for p in await roster.present_players(callback.bot, callback.message.chat.id)]
     try:
         await callback.message.edit_text(await _roster(names), reply_markup=JOIN_BUTTON)
     except TelegramAPIError:

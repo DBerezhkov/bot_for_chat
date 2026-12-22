@@ -2,8 +2,8 @@
 предсказание и общий рейтинг.
 
 Выбор «X дня» делается один раз в сутки на чат и хранится в базе: повторный
-вызов показывает уже выбранного, а не перекидывает жребий. Кандидаты — все,
-кого бот знает (см. middlewares.RegisterPlayer и /init).
+вызов показывает уже выбранного, а не перекидывает жребий. Кандидаты: все,
+кого бот знает и кто сейчас в чате (см. services.roster, middlewares.RegisterPlayer и /init).
 """
 
 import asyncio
@@ -16,6 +16,7 @@ from aiogram.types import Message
 
 from bot import db
 from bot.content.loader import load, pick
+from bot.services import roster
 from bot.services.scheduler import _mention as mention
 
 router = Router(name="fun")
@@ -48,24 +49,24 @@ async def _title_of_day(message: Message, kind: str) -> None:
 
     # Под замком: два одновременных вызова иначе устроили бы двойную подводку.
     async with lock:
-        players = await _players_by_id()
         picked = await db.get_pick(chat_id, kind)
         if picked:
-            winner = players.get(picked[0])
+            winner = (await _players_by_id()).get(picked[0])
             name = html.escape(winner.name) if winner else "кто-то, кого я уже не помню"
             await message.answer(f"{icon} {title} уже выбран: <b>{name}</b>.\n"
                                  "Новый жребий — завтра.")
             return
 
-        if not players:
+        chosen = await roster.random_present(message.bot, chat_id)
+        if not chosen:
             await message.answer("В реестре пусто. Пусть народ нажмёт кнопку в /init.")
             return
 
-        first, _ = await db.save_pick(chat_id, kind, random.choice(list(players)))
+        await db.save_pick(chat_id, kind, chosen.tg_id)
         intro = pick("phrases", "fun", f"{kind}_intros.txt")
         await _reveal(message, tuple(part.strip() for part in intro.split("|")))
         final = pick("phrases", "fun", f"{kind}_finals.txt")
-        await message.answer(final.format(mention=mention(players[first])))
+        await message.answer(final.format(mention=mention(chosen)))
 
 
 @router.message(Command("hero"))
@@ -85,12 +86,11 @@ async def who(message: Message, command: CommandObject) -> None:
         await message.answer("Спроси как надо: <code>/who сегодня сливает ключи</code>")
         return
 
-    players = list((await _players_by_id()).values())
-    if not players:
+    chosen = await roster.random_present(message.bot, message.chat.id)
+    if not chosen:
         await message.answer("Выбирать не из кого — реестр пуст. /init")
         return
 
-    chosen = random.choice(players)
     verdict = random.choice(load("phrases", "fun", "who.txt"))
     await message.answer(f"🤔 Кто {html.escape(question)}?\n"
                          + verdict.format(name=f"<b>{html.escape(chosen.name)}</b>"))

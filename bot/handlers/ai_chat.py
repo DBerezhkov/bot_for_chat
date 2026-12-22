@@ -25,7 +25,7 @@ from aiogram.types import Message, TelegramObject
 from bot import config, db
 from bot.content import heroes
 from bot.content.loader import CONTENT_DIR
-from bot.services import ai
+from bot.services import ai, roster
 
 log = logging.getLogger(__name__)
 router = Router(name="ai_chat")
@@ -168,6 +168,19 @@ async def teach_hero(message: Message) -> None:
     await message.reply(html.escape(reply))
 
 
+async def _untag(answer: str, bot: Bot, chat_id: int) -> str:
+    """ИИ мог сам написать @ник исключённого или ушедшего из чата: снимаем «@»."""
+    players = {p.username.lower(): p for p in await db.all_players() if p.username}
+    muted = set()
+    for nick in {n.lower() for n in re.findall(r"@(\w+)", answer)}:
+        player = players.get(nick)
+        if nick in config.NO_MENTION_USERNAMES or (
+                player and not await roster.is_present(bot, chat_id, player.tg_id)):
+            muted.add(nick)
+    return re.sub(r"@(\w+)", lambda m: m.group(1) if m.group(1).lower() in muted
+                  else m.group(0), answer)
+
+
 @router.message(F.text, addressed_to_me)
 async def chat(message: Message, bot: Bot) -> None:
     refusal = take_quota(message.chat.id)
@@ -186,10 +199,6 @@ async def chat(message: Message, bot: Bot) -> None:
         await message.reply("Интендант задумался и забыл, о чём речь. Попробуй позже.")
         return
 
-    answer = answer[:MAX_REPLY]
-    # ИИ мог сам написать @ник из списка «не тегать» — снимаем «@», остаётся ник.
-    answer = re.sub(r"@(\w+)", lambda m: m.group(1)
-                    if m.group(1).lower() in config.NO_MENTION_USERNAMES else m.group(0),
-                    answer)
+    answer = await _untag(answer[:MAX_REPLY], bot, message.chat.id)
     remember(message.chat.id, "Интендант", answer)
     await message.reply(html.escape(answer))

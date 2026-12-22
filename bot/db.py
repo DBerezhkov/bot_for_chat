@@ -132,6 +132,11 @@ CREATE TABLE IF NOT EXISTS boss_runs (
     state TEXT NOT NULL
 );
 
+-- Кого не тегать, добавленные из чата: строки вида «id:42» и «nick:vasya».
+CREATE TABLE IF NOT EXISTS no_mention (
+    key TEXT PRIMARY KEY
+);
+
 -- Разовые действия над базой, чтобы не повторить их при каждом запуске.
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
@@ -178,6 +183,26 @@ async def init() -> None:
                     await db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
         await _reset_rpg_once(db)
         await db.commit()
+        for (key,) in await (await db.execute("SELECT key FROM no_mention")).fetchall():
+            _apply_no_mention(key)
+
+
+def _apply_no_mention(key: str) -> None:
+    kind, value = key.split(":", 1)
+    if kind == "id":
+        config.NO_MENTION_IDS.add(int(value))
+    else:
+        config.NO_MENTION_USERNAMES.add(value)
+
+
+async def add_no_mention(tg_id: int | None, username: str | None) -> None:
+    """Больше не тегать: действует сразу и переживает перезапуск."""
+    keys = ([f"id:{tg_id}"] if tg_id else []) + ([f"nick:{username.lower()}"] if username else [])
+    async with aiosqlite.connect(config.DB_PATH) as db:
+        await db.executemany("INSERT OR IGNORE INTO no_mention VALUES (?)", [(k,) for k in keys])
+        await db.commit()
+    for key in keys:
+        _apply_no_mention(key)
 
 
 async def _reset_rpg_once(db) -> None:

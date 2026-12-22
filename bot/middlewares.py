@@ -29,4 +29,8 @@ class RegisterPlayer(BaseMiddleware):
         user = data.get("event_from_user")
         if isinstance(event, Message) and user and not user.is_bot:
             await db.upsert_player(user.id, user.full_name, user.username)
+        # Добавленный в чат сам ещё ничего не писал, а в реестр попадает сразу.
+        for new in (isinstance(event, Message) and event.new_chat_members) or ():
+            if not new.is_bot:
+                await db.upsert_player(new.id, new.full_name, new.username)
         return await handler(event, data)

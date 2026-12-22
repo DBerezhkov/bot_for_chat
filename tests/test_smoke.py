@@ -35,6 +35,10 @@ class FakeBot:
         self.sent, self.pinned, self.unpinned, self.replies = [], [], [], []
         self.can_pin = can_pin
 
+    async def get_chat_member(self, chat_id, user_id):
+        from types import SimpleNamespace
+        return SimpleNamespace(status="member")
+
     async def send_message(self, chat_id, text):
         self.sent.append((chat_id, text))
         return FakeMessage(self, len(self.sent))
