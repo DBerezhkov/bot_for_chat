@@ -11,7 +11,7 @@ from aiogram import Bot, F, Router
 from aiogram.types import Message
 
 from bot import db
-from bot.handlers.ai_chat import addressed_to_me
+from bot.handlers.ai_chat import addressed_to_me, courtesy
 
 router = Router(name="exclude")
 
@@ -34,9 +34,11 @@ async def exclude(message: Message, bot: Bot) -> None:
         targets.append((player.tg_id if player else None, nick, nick))
 
     if not targets:
-        await message.reply("Кого исключить-то? Пиши с тегом: «исключить @ник из рассылки».")
+        await message.reply(courtesy(
+            message.from_user, "Кого исключить-то? Пиши с тегом: «исключить @ник из рассылки»."))
         return
     for tg_id, username, _ in targets:
         await db.add_no_mention(tg_id, username)
     names = ", ".join(html.escape(name) for *_, name in targets)
-    await message.reply(f"Вычеркнул из рассылки: {names}. Больше не тегаю.")
+    await message.reply(courtesy(
+        message.from_user, f"Вычеркнул из рассылки: {names}. Больше не тегаю."))

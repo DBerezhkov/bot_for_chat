@@ -20,7 +20,7 @@ from typing import Any
 
 from aiogram import BaseMiddleware, Bot, F, Router
 from aiogram.enums import ChatAction
-from aiogram.types import Message, TelegramObject
+from aiogram.types import Message, TelegramObject, User
 
 from bot import config, db
 from bot.content import heroes
@@ -35,6 +35,25 @@ MAX_REPLY = 1500      # обрезка на случай, если модель 
 
 # Характер и правила собеседника — в отдельном файле, правится без кода.
 PERSONA = (CONTENT_DIR / "persona.txt").read_text(encoding="utf-8").strip()
+# Добавки к характеру для двух особых собеседников (config.LADY_ID и BOSS_ID).
+PERSONA_LADY = (CONTENT_DIR / "persona_lady.txt").read_text(encoding="utf-8").strip()
+PERSONA_ORDER = (CONTENT_DIR / "persona_order.txt").read_text(encoding="utf-8").strip()
+ORDER = re.compile(r"(?i)\bя\s+сказал\b")
+
+
+def persona_for(user: User, text: str) -> str:
+    if user.id == config.LADY_ID:
+        return f"{PERSONA}\n\n{PERSONA_LADY}"
+    if user.id == config.BOSS_ID and ORDER.search(text):
+        return f"{PERSONA}\n\n{PERSONA_ORDER}"
+    return PERSONA
+
+
+def courtesy(user: User, text: str) -> str:
+    """Страховка для готовых фраз и забывчивой модели: Госпоже без обращения нельзя."""
+    if user.id == config.LADY_ID and "госпож" not in text.lower():
+        return f"Моя Госпожа! {text}"
+    return text
 
 
 # --- Память чата -----------------------------------------------------------
@@ -149,9 +168,11 @@ async def forget_hero(message: Message) -> None:
     name, _ = heroes.split_name(FORGET.match(message.text).group(1))
     dropped = await db.drop_hero_notes(name)
     if dropped:
-        await message.reply(html.escape(f"Вычеркнул из амбарной книги всё про {name}."))
+        await message.reply(html.escape(courtesy(
+            message.from_user, f"Вычеркнул из амбарной книги всё про {name}.")))
     else:
-        await message.reply(html.escape(f"Про {name} у меня и так ничего не записано."))
+        await message.reply(html.escape(courtesy(
+            message.from_user, f"Про {name} у меня и так ничего не записано.")))
 
 
 @router.message(F.text, _teaching)
@@ -159,13 +180,15 @@ async def teach_hero(message: Message) -> None:
     name, note = heroes.split_name(TEACH.match(message.text).group(1))
     note = note.strip(" ,.:;—-\n")[:MAX_NOTE]
     if not note:
-        await message.reply("А что про него записать-то? Пиши: «бот, герой Лидия — топовый разломщик».")
+        await message.reply(courtesy(
+            message.from_user,
+            "А что про него записать-то? Пиши: «бот, герой Лидия: топовый разломщик»."))
         return
     await db.add_hero_note(name, note, message.from_user.first_name)
     reply = f"Записал в амбарную книгу: {name} — {note}."
     if not heroes.known(name):
         reply += f" В справочнике HellHades такого нет, запомню как «{name}»."
-    await message.reply(html.escape(reply))
+    await message.reply(html.escape(courtesy(message.from_user, reply)))
 
 
 async def _untag(answer: str, bot: Bot, chat_id: int) -> str:
@@ -185,20 +208,22 @@ async def _untag(answer: str, bot: Bot, chat_id: int) -> str:
 async def chat(message: Message, bot: Bot) -> None:
     refusal = take_quota(message.chat.id)
     if refusal:
-        await message.reply(refusal)
+        await message.reply(courtesy(message.from_user, refusal))
         return
 
     await bot.send_chat_action(message.chat.id, ChatAction.TYPING)
     try:
         reference = await hero_reference(message.chat.id)
-        answer = await ai.generate(PERSONA, build_prompt(
+        answer = await ai.generate(persona_for(message.from_user, message.text), build_prompt(
             message.chat.id, message.from_user.first_name, reference))
     except Exception as error:  # сеть, лимит Google, блокировка — чат не должен падать
         log.warning("Gemini не ответил: %s", error)
         refund_quota(message.chat.id)
-        await message.reply("Интендант задумался и забыл, о чём речь. Попробуй позже.")
+        await message.reply(courtesy(
+            message.from_user, "Интендант задумался и забыл, о чём речь. Попробуй позже."))
         return
 
     answer = await _untag(answer[:MAX_REPLY], bot, message.chat.id)
+    answer = courtesy(message.from_user, answer)
     remember(message.chat.id, "Интендант", answer)
     await message.reply(html.escape(answer))

@@ -165,6 +165,45 @@ async def test_retry_once_on_503(monkeypatch):
     assert len(calls) == 1, "лимит квоты повторять бессмысленно"
 
 
+# --- Особые собеседники ----------------------------------------------------
+
+@pytest.mark.parametrize("uid, text, extra", [
+    (config.LADY_ID, "бот, привет", "PERSONA_LADY"),
+    (config.LADY_ID, "бот, я сказал", "PERSONA_LADY"),
+    (config.BOSS_ID, "бот, Я  СКАЗАЛ что выключу тебя", "PERSONA_ORDER"),
+    (config.BOSS_ID, "бот, привет", None),
+    (config.BOSS_ID, "бот, а я сказала?", None),
+    (1, "бот, я сказал что выключу тебя", None),
+])
+async def test_special_persona(monkeypatch, uid, text, extra):
+    seen = []
+
+    async def fake_generate(system, prompt):
+        seen.append(system)
+        return "Ладно."
+    monkeypatch.setattr(ai, "generate", fake_generate)
+    msg = Msg(text, uid=uid)
+    await ai_chat.chat(msg, FakeBot())
+
+    expected = ai_chat.PERSONA + (f"\n\n{getattr(ai_chat, extra)}" if extra else "")
+    assert seen == [expected]
+    assert msg.replies == ["Моя Госпожа! Ладно." if uid == config.LADY_ID else "Ладно."]
+
+
+async def test_lady_is_addressed_even_when_gemini_is_down(monkeypatch):
+    async def broken(system, prompt):
+        raise ai.AIError("HTTP 429")
+    monkeypatch.setattr(ai, "generate", broken)
+    msg = Msg("Бот?", uid=config.LADY_ID)
+    await ai_chat.chat(msg, FakeBot())
+    assert msg.replies[0].startswith("Моя Госпожа! Интендант задумался")
+
+
+def test_courtesy_keeps_answer_with_address():
+    text = "Слушаю, госпожа моя."
+    assert ai_chat.courtesy(User(config.LADY_ID), text) == text
+
+
 # --- Герои -----------------------------------------------------------------
 
 def test_hero_search_by_names_and_russian_aliases():
