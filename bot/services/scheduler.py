@@ -9,10 +9,11 @@ from aiogram.exceptions import TelegramAPIError
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 
 from bot import config, db
 from bot.content.loader import load
-from bot.content.reminders import REMINDERS
+from bot.content.reminders import REMINDERS, SIEGE_EVERY_WEEKS, SIEGE_START, siege_text
 from bot.game import boss as boss_game
 from bot.handlers import boss as boss_handlers
 from bot.services import roster
@@ -154,6 +155,10 @@ async def _send_greeting(bot: Bot, kind: str) -> None:
     await db.set_rotation_pos(kind, pos + 1)
 
 
+async def _send_siege(bot: Bot) -> None:
+    await bot.send_message(config.CLAN_CHAT_ID, siege_text())
+
+
 async def _announce_bosses(bot: Bot) -> None:
     await bot.send_message(config.CLAN_CHAT_ID, boss_handlers.spawn_text())
 
@@ -201,6 +206,16 @@ async def setup(bot: Bot) -> AsyncIOScheduler:
             args=[bot, scheduler, reminder.job_id],
             id=reminder.job_id,
         )
+
+    # Памятка в начале осады: одно сообщение раз в 2 недели, без тегов и закрепов.
+    # Отсчёт от даты, поэтому перезапуски не сбивают чередование недель.
+    # Запас в час: следующий шанс только через 2 недели.
+    scheduler.add_job(
+        _send_siege,
+        IntervalTrigger(weeks=SIEGE_EVERY_WEEKS, start_date=SIEGE_START,
+                        timezone=config.TZ),
+        args=[bot], id="siege", misfire_grace_time=3600,
+    )
 
     # Закрепы, которые не успели открепить до перезапуска.
     for chat_id, message_id, at in await db.pending_unpins():

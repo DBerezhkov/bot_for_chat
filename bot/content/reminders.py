@@ -1,4 +1,4 @@
-"""Расписание напоминалок: только Гидра и Химера.
+"""Расписание напоминалок: Гидра, Химера и памятка в начале осады.
 
 Гидра обновляется раз в неделю, в среду с 08:00 до 13:00 UTC (11:00–16:00 МСК).
 Ориентируемся на начало окна: после него ключи уже могут сгореть.
@@ -12,11 +12,21 @@
 """
 
 from dataclasses import dataclass
-from datetime import time
+from datetime import datetime, time
 
-from bot.content.loader import load
+from bot.content.loader import CONTENT_DIR, load
 
 MON, TUE, WED, THU, FRI, SAT, SUN = range(7)
+
+# Осада: раз в 2 недели, со вторника по четверг, через неделю с клан-турниром.
+# Здесь дата и время (по TZ) любой настоящей осады: от неё отсчитываются все
+# следующие. Сдвинулся график в игре - поправить только эту строку.
+SIEGE_START = datetime(2027, 1, 5, 15, 0)
+SIEGE_EVERY_WEEKS = 2
+
+
+def siege_text() -> str:
+    return (CONTENT_DIR / "siege.txt").read_text(encoding="utf-8").strip()
 
 
 @dataclass(frozen=True)
